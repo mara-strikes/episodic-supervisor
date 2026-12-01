@@ -1,0 +1,6 @@
+[Unit]
+Description=Run one episodic supervisor pass
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/podman start --attach episodic-supervisor

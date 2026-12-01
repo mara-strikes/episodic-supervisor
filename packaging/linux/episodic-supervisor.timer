@@ -1,0 +1,13 @@
+# Timer is the scheduler. Adjust OnCalendar to the deployment's
+# cadence; Persistent=true coalesces missed ticks into one catch-up
+# run on next boot/wake instead of replaying every missed tick.
+[Unit]
+Description=Scheduled episodic supervisor pass
+
+[Timer]
+OnCalendar=*:0/30
+Persistent=true
+Unit=episodic-supervisor.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,25 @@
+# Quadlet unit for the episodic supervisor.
+# Install: copy to ~/.config/containers/systemd/ (user) or
+# /etc/containers/systemd/ (system), then `systemctl daemon-reload`.
+# The companion systemd timer is what schedules runs; this unit runs
+# exactly one pass and exits (Type=oneshot via the timer service).
+[Unit]
+Description=Episodic supervisor (one pass)
+After=network-online.target
+Wants=network-online.target
+
+[Container]
+Image=localhost/episodic-supervisor:26.12.1.2
+Exec=python -m supervisor.run --config /config/config.json --queue /config/queue.json --state /state/state.json
+Volume=%h/episodic-supervisor/config:/config:ro
+Volume=%h/episodic-supervisor/state:/state
+# Keys are referenced by env var name and supplied via a secrets
+# mechanism or environment file with restricted permissions; never
+# bake key values into this unit.
+EnvironmentFile=%h/episodic-supervisor/config/supervisor.env
+
+[Service]
+Restart=no
+
+[Install]
+WantedBy=default.target
