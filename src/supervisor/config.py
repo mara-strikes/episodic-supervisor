@@ -40,6 +40,30 @@ class ProviderConfig:
         return self.enabled
 
 
+@dataclass(frozen=True)
+class DispatchLimits:
+    max_prepared_per_run: int | None = None
+    min_seconds_between_runs: int = 0
+
+    def __post_init__(self) -> None:
+        for name in ("max_prepared_per_run", "min_seconds_between_runs"):
+            value = getattr(self, name)
+            if name == "max_prepared_per_run" and value is None:
+                continue
+            if type(value) is not int or value < 0:
+                raise ValueError(f"dispatch_limits.{name} must be a nonnegative integer")
+
+    @property
+    def enabled(self) -> bool:
+        return self.max_prepared_per_run is not None or self.min_seconds_between_runs > 0
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "DispatchLimits":
+        if not isinstance(data, dict) or data.keys() - cls.__dataclass_fields__.keys():
+            raise ValueError("dispatch_limits must be an object with supported limit names")
+        return cls(**data)
+
+
 @dataclass
 class SupervisorConfig:
     providers: list[ProviderConfig]
@@ -48,6 +72,7 @@ class SupervisorConfig:
     escalation_model: str = "frontier"
     escalation_reasons: tuple[str, ...] = ESCALATION_REASONS
     extra: dict = field(default_factory=dict)
+    dispatch_limits: DispatchLimits = field(default_factory=DispatchLimits)
 
     @property
     def provider_order(self) -> list[str]:
@@ -79,6 +104,7 @@ class SupervisorConfig:
             escalation_model=escalation.get("model", "frontier"),
             escalation_reasons=tuple(escalation.get("reasons", ESCALATION_REASONS)),
             extra=extra,
+            dispatch_limits=DispatchLimits.from_dict(data.get("dispatch_limits", {})),
         )
 
     @classmethod
