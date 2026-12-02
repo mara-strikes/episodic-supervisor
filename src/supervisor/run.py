@@ -34,7 +34,15 @@ def run_once(config: SupervisorConfig, queue: list[dict], state_path: str | Path
         prior = json.loads(state_path.read_text(encoding="utf-8"))
 
     quota = QuotaLedger(config.caps, per_run_cap=config.per_run_request_cap)
-    store = IdempotencyStore(prior.get("idempotency_path") or state_path.with_suffix(".keys.json"))
+    keys_path = prior.get("idempotency_path") or state_path.with_suffix(".keys.json")
+    store = IdempotencyStore(keys_path)
+    limits = config.dispatch_limits
+    last_prepared_at = prior.get("last_dispatch_prepared_at")
+    cooling_down = bool(
+        limits.min_seconds_between_runs and last_prepared_at
+        and now.timestamp() - datetime.fromisoformat(last_prepared_at).timestamp()
+        < limits.min_seconds_between_runs
+    )
     plan = plan_catchup(queue, now=now)
 
     summary = {
@@ -46,6 +54,9 @@ def run_once(config: SupervisorConfig, queue: list[dict], state_path: str | Path
         "skipped_duplicate": [],
         "skipped_quota": [],
     }
+
+    if limits.enabled:
+        summary["deferred_dispatch"] = []
 
     for item in plan.skipped_expired:
         if audit:
@@ -66,6 +77,14 @@ def run_once(config: SupervisorConfig, queue: list[dict], state_path: str | Path
                 audit.log("skipped_quota", job_id, reason=decision.reason)
             continue
         key = dispatch_key(job_id, "dispatch", {"title": item.get("title", "")})
+        budget_spent = (limits.max_prepared_per_run is not None
+                        and len(summary["dispatched"]) >= limits.max_prepared_per_run)
+        if (budget_spent or cooling_down) and not store.seen(key):
+            reason = "run_budget" if budget_spent else "cooldown"
+            summary["deferred_dispatch"].append({"job_id": job_id, "reason": reason})
+            if audit:
+                audit.log("dispatch_deferred", job_id, reason=reason)
+            continue
         if not store.claim(key):
             summary["skipped_duplicate"].append(job_id)
             if audit:
@@ -81,10 +100,14 @@ def run_once(config: SupervisorConfig, queue: list[dict], state_path: str | Path
 
     state = {
         "last_run_at": summary["ran_at"],
-        "idempotency_path": str(state_path.with_suffix(".keys.json")),
+        "idempotency_path": str(keys_path),
         "quota": quota.snapshot(),
         "summary": summary,
     }
+    if summary["dispatched"]:
+        state["last_dispatch_prepared_at"] = summary["ran_at"]
+    elif last_prepared_at:
+        state["last_dispatch_prepared_at"] = last_prepared_at
     state_path.parent.mkdir(parents=True, exist_ok=True)
     state_path.write_text(json.dumps(state, indent=2, sort_keys=True), encoding="utf-8")
     return summary
