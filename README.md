@@ -67,6 +67,19 @@ python -m venv .venv
 
 The run command performs exactly one pass and exits.
 
+Optional internal queue limits (under `dispatch_limits` in your config):
+
+- `max_prepared_per_run`: cap routine dispatch preparations in one pass.
+  Omit it for no additional cap, or set it to `0` for a check-in pass.
+- `min_seconds_between_runs`: minimum time between passes that prepare
+  dispatches. Defaults to `0`. A deferred or empty pass does not reset it.
+
+The limits do not change provider ordering, expiry, or escalation. Deferred
+items are reported in `deferred_dispatch` and in the audit log; they do not
+claim a deduplication key or consume quota, and can be retried if still
+in the queue. These limits govern dispatch preparation, not worker execution
+or timer cadence.
+
 ## Development
 
 Open ended by design. Providers are config entries, not code:
