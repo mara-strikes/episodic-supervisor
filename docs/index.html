@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="A Python checkpoint library and one-shot queue supervisor.">
+<title>Episodic Supervisor</title>
+<style>
+:root{color-scheme:dark;--ink:#ece9e0;--muted:#b2b7ad;--line:#363c34;--paper:#080a08;--lime:#d5ee92}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:1rem/1.65 system-ui,sans-serif}main,header,footer{max-width:1000px;margin:auto;padding:1.25rem clamp(1.2rem,6vw,4rem)}header,footer{display:flex;gap:1rem;align-items:center;justify-content:space-between;flex-wrap:wrap}header{border-bottom:1px solid var(--line)}main{padding-block:clamp(3rem,8vw,7rem)}a{color:var(--lime);text-underline-offset:.25em}a:focus-visible{outline:3px solid var(--lime);outline-offset:5px}h1,h2,p{margin:0 0 1rem}h1{font:500 clamp(3rem,9vw,7rem)/.95 Georgia,serif;letter-spacing:-.06em;max-width:12ch}h2{font:500 clamp(1.7rem,4vw,2.7rem)/1.12 Georgia,serif}.lede{max-width:55ch;color:var(--muted);font-size:1.12rem}.tag{font:600 .8rem/1.4 ui-monospace,monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--lime)}section{margin-top:3.5rem}.run{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:0;list-style:none;border:1px solid var(--line);border-radius:14px;overflow:hidden}.run li{padding:1rem;background:#111611}.run li+li{border-left:1px solid var(--line)}.run strong{display:block;color:var(--lime)}.run span,footer{color:var(--muted)}pre{margin:1rem 0;padding:1rem;background:#131912;border:1px solid var(--line);border-radius:10px;overflow:auto;font-size:.92rem}footer{border-top:1px solid var(--line)}.skip{position:absolute;left:-100vw}.skip:focus{left:1rem;top:1rem;background:var(--paper);padding:.6rem}@media(max-width:520px){.run{grid-template-columns:1fr}.run li+li{border-left:0;border-top:1px solid var(--line)}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header><strong>Episodic Supervisor</strong><a href="https://github.com/mara-strikes/episodic-supervisor">Source on GitHub</a></header>
+<main id="main">
+<p class="tag">Python · local state</p>
+<h1>Resume the work, not the whole job.</h1>
+<p class="lede">Save the last completed chunk. Reopen it on the next run. For queues, a separate one-shot supervisor prepares dispatch records and exits. Your worker adapter makes the handoff.</p>
+<ol class="run" aria-label="Checkpoint example">
+<li><strong>Record</strong><span>Finish chunk 1 of 3.</span></li>
+<li><strong>Reopen</strong><span>Resume at zero-based index 1.</span></li>
+<li><strong>Finish</strong><span>3 of 3 chunks recorded.</span></li>
+</ol>
+<section aria-labelledby="try"><h2 id="try">Try it with no account</h2><p>From a checkout with Python 3.11 or later:</p><pre><code>python examples/resume-checkpoint.py</code></pre><p>The example uses a temporary directory and no network. It records progress; it does not undo side effects in a worker.</p></section>
+<section aria-labelledby="scope"><h2 id="scope">Choose the part you need</h2><p><a href="https://github.com/mara-strikes/episodic-supervisor/tree/main/src/pacing">Pacing primitives</a> for checkpoints, claim heartbeats, quota and audit records.</p><p><a href="https://github.com/mara-strikes/episodic-supervisor/tree/main/src/supervisor">The supervisor</a> for one queue pass with state and duplicate handling, not a hosted worker or model gateway.</p></section>
+</main>
+<footer><a href="https://github.com/mara-strikes/episodic-supervisor/blob/main/LICENSE">MIT license</a><span>Local examples, no live queue data.</span></footer>
+</body>
+</html>
