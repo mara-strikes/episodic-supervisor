@@ -1,5 +1,10 @@
 # Episodic Supervisor
 
+[![Python](https://img.shields.io/badge/Python-3.11%2B-blue?style=flat-square)](pyproject.toml)
+[![Version](https://img.shields.io/badge/version-26.12.1.2-green?style=flat-square)](VERSION.txt)
+[![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Windows-lightgrey?style=flat-square)](#what-it-owns)
+[![License](https://img.shields.io/badge/license-MIT-lightgrey?style=flat-square)](LICENSE)
+
 Resume interrupted jobs from the last completed chunk. Review queues in short,
 scheduled passes instead of running a permanent supervisor process.
 
