@@ -81,3 +81,19 @@ def test_sample_config_ships_subscriptions_disabled():
         assert names[name].kind == "subscription"
         assert names[name].requires_opt_in is True
         assert names[name].enabled is False
+
+
+def test_corrupt_config_file_raises_named_error_with_path(tmp_path):
+    import json
+
+    import pytest
+    from supervisor.config import ConfigError
+
+    bad = tmp_path / "broken.json"
+    bad.write_text("{not json", encoding="utf-8")
+
+    with pytest.raises(ConfigError) as excinfo:
+        SupervisorConfig.from_file(bad)
+
+    assert str(bad) in str(excinfo.value)
+    assert isinstance(excinfo.value.__cause__, json.JSONDecodeError)

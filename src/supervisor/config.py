@@ -15,6 +15,10 @@ from pathlib import Path
 ESCALATION_REASONS = ("exception", "verdict", "hard_blocker")
 
 
+class ConfigError(ValueError):
+    """Raised when a supervisor config file or object is invalid."""
+
+
 @dataclass
 class ProviderConfig:
     name: str
@@ -109,4 +113,9 @@ class SupervisorConfig:
 
     @classmethod
     def from_file(cls, path: str | Path) -> "SupervisorConfig":
-        return cls.from_dict(json.loads(Path(path).read_text(encoding="utf-8")))
+        config_path = Path(path)
+        try:
+            data = json.loads(config_path.resolve().read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            raise ConfigError(f"invalid JSON in config file {config_path}: {exc}") from exc
+        return cls.from_dict(data)
