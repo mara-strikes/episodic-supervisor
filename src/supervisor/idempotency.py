@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import tempfile
+import os
 from pathlib import Path
 
 
@@ -40,7 +42,11 @@ class IdempotencyStore:
         if key in self._seen:
             return False
         self._seen.add(key)
-        self._persist()
+        try:
+            self._persist()
+        except BaseException:
+            self._seen.remove(key)
+            raise
         return True
 
     def seen(self, key: str) -> bool:
@@ -49,4 +55,17 @@ class IdempotencyStore:
     def _persist(self) -> None:
         if self.path:
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            self.path.write_text(json.dumps(sorted(self._seen)), encoding="utf-8")
+            temporary = None
+            try:
+                with tempfile.NamedTemporaryFile(
+                    mode="w", encoding="utf-8", dir=self.path.parent,
+                    prefix=f".{self.path.name}.", delete=False,
+                ) as stream:
+                    temporary = Path(stream.name)
+                    json.dump(sorted(self._seen), stream)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                temporary.replace(self.path)
+            finally:
+                if temporary is not None:
+                    temporary.unlink(missing_ok=True)
