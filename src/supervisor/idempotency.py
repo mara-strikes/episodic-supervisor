@@ -13,6 +13,10 @@ import json
 from pathlib import Path
 
 
+class IdempotencyStoreError(ValueError):
+    """Persisted dispatch history could not be decoded."""
+
+
 def dispatch_key(job_id: str, action: str, payload: dict | None = None) -> str:
     material = json.dumps(
         {"job_id": job_id, "action": action, "payload": payload or {}},
@@ -26,7 +30,10 @@ class IdempotencyStore:
         self.path = Path(path) if path else None
         self._seen: set[str] = set()
         if self.path and self.path.exists():
-            self._seen = set(json.loads(self.path.read_text(encoding="utf-8")))
+            try:
+                self._seen = set(json.loads(self.path.read_text(encoding="utf-8")))
+            except json.JSONDecodeError as exc:
+                raise IdempotencyStoreError(f"Invalid idempotency JSON: {self.path}") from exc
 
     def claim(self, key: str) -> bool:
         """True if this key is new (dispatch may proceed)."""
