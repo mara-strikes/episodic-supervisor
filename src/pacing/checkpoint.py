@@ -8,6 +8,8 @@ chunk instead of restarting. Writes are atomic (tmp file + replace).
 from __future__ import annotations
 
 import json
+import os
+import tempfile
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -48,9 +50,19 @@ class CheckpointStore:
         checkpoint.updated_at = utc_now_iso()
         self.directory.mkdir(parents=True, exist_ok=True)
         path = self._path(checkpoint.job_id)
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(asdict(checkpoint), sort_keys=True), encoding="utf-8")
-        tmp.replace(path)
+        tmp = None
+        try:
+            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8",
+                                             dir=path.parent, prefix=f".{path.name}.",
+                                             delete=False) as stream:
+                tmp = Path(stream.name)
+                json.dump(asdict(checkpoint), stream, sort_keys=True)
+                stream.flush()
+                os.fsync(stream.fileno())
+            tmp.replace(path)
+        finally:
+            if tmp is not None:
+                tmp.unlink(missing_ok=True)
         return checkpoint
 
     def load(self, job_id: str) -> Checkpoint | None:
@@ -61,7 +73,12 @@ class CheckpointStore:
             data = json.loads(path.read_text(encoding="utf-8"))
         except json.JSONDecodeError as exc:
             raise CheckpointError(f"Invalid checkpoint JSON: {path}") from exc
-        return Checkpoint(**data)
+        if not isinstance(data, dict) or data.get("job_id") != job_id:
+            raise CheckpointError(f"Checkpoint identity mismatch or invalid record: {path}")
+        try:
+            return Checkpoint(**data)
+        except TypeError as exc:
+            raise CheckpointError(f"Invalid checkpoint fields: {path}") from exc
 
     def advance(self, job_id: str, progress: dict | None = None) -> Checkpoint:
         """Record one more completed chunk and persist it."""
