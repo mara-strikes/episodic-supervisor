@@ -32,7 +32,7 @@ class RunStateError(ValueError):
 def _load_json(path: Path) -> object:
     """Load and parse a JSON file, raising RunStateError with the file path if corrupt."""
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        return json.loads(path.resolve().read_text(encoding="utf-8"))
     except json.JSONDecodeError as exc:
         raise RunStateError(f"Invalid supervisor JSON: {path}") from exc
 
