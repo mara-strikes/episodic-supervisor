@@ -92,3 +92,49 @@ def test_run_once_dispatches_escalates_skips_and_writes_state(tmp_path):
     summary2 = run_once(cfg, queue, tmp_path / "state.json", audit=audit, now=NOW)
     assert summary2["dispatched"] == []
     assert summary2["skipped_duplicate"] == ["r1"]
+
+
+def test_corrupt_state_file_raises_run_state_error(tmp_path):
+    import json
+
+    import pytest
+
+    from supervisor.run import RunStateError
+
+    cfg = make_config()
+    state_path = tmp_path / "state.json"
+    state_path.write_text("{not json", encoding="utf-8")
+
+    with pytest.raises(RunStateError) as excinfo:
+        run_once(cfg, [], state_path, now=NOW)
+
+    assert str(state_path) in str(excinfo.value)
+    assert isinstance(excinfo.value.__cause__, json.JSONDecodeError)
+
+
+def test_corrupt_queue_file_raises_run_state_error(tmp_path):
+    import json
+
+    import pytest
+
+    from supervisor.run import RunStateError, main
+
+    cfg_path = tmp_path / "config.json"
+    cfg_path.write_text(
+        json.dumps(
+            {
+                "providers": [{"name": "groq", "model": "g", "request_cap": 2}],
+                "per_run_request_cap": 10,
+            }
+        ),
+        encoding="utf-8",
+    )
+    queue_path = tmp_path / "queue.json"
+    queue_path.write_text("{not json", encoding="utf-8")
+    state_path = tmp_path / "state.json"
+
+    with pytest.raises(RunStateError) as excinfo:
+        main(["--config", str(cfg_path), "--queue", str(queue_path), "--state", str(state_path)])
+
+    assert str(queue_path) in str(excinfo.value)
+    assert isinstance(excinfo.value.__cause__, json.JSONDecodeError)
