@@ -121,3 +121,16 @@ def test_idempotency_rejects_invalid_shape(tmp_path, value):
     path.write_text(json.dumps(value), encoding="utf-8")
     with pytest.raises(IdempotencyStoreError):
         IdempotencyStore(path)
+
+
+def test_atomic_json_serialization_failure_preserves_previous_state(tmp_path):
+    from pacing.persistence import atomic_write_json
+
+    path = tmp_path / "state.json"
+    atomic_write_json(path, {"previous": True}, indent=2)
+    original = path.read_bytes()
+    with pytest.raises(TypeError):
+        atomic_write_json(path, {"invalid": object()}, indent=2)
+    assert path.read_bytes() == original
+    assert list(tmp_path.iterdir()) == [path]
+    assert json.loads(path.read_text()) == {"previous": True}
