@@ -10,8 +10,8 @@ from __future__ import annotations
 
 import hashlib
 import json
-import tempfile
 import os
+import tempfile
 from pathlib import Path
 
 
@@ -33,9 +33,12 @@ class IdempotencyStore:
         self._seen: set[str] = set()
         if self.path and self.path.exists():
             try:
-                self._seen = set(json.loads(self.path.read_text(encoding="utf-8")))
+                records = json.loads(self.path.read_text(encoding="utf-8"))
             except json.JSONDecodeError as exc:
                 raise IdempotencyStoreError(f"Invalid idempotency JSON: {self.path}") from exc
+            if not isinstance(records, list) or not all(isinstance(key, str) for key in records):
+                raise IdempotencyStoreError(f"Invalid idempotency record format: {self.path}")
+            self._seen = set(records)
 
     def claim(self, key: str) -> bool:
         """True if this key is new (dispatch may proceed)."""
