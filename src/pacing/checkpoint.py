@@ -8,12 +8,11 @@ chunk instead of restarting. Writes are atomic (tmp file + replace).
 from __future__ import annotations
 
 import json
-import os
-import tempfile
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from .audit import utc_now_iso
+from .persistence import atomic_write_json
 
 
 class CheckpointError(ValueError):
@@ -50,19 +49,7 @@ class CheckpointStore:
         checkpoint.updated_at = utc_now_iso()
         self.directory.mkdir(parents=True, exist_ok=True)
         path = self._path(checkpoint.job_id)
-        tmp = None
-        try:
-            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8",
-                                             dir=path.parent, prefix=f".{path.name}.",
-                                             delete=False) as stream:
-                tmp = Path(stream.name)
-                json.dump(asdict(checkpoint), stream, sort_keys=True)
-                stream.flush()
-                os.fsync(stream.fileno())
-            tmp.replace(path)
-        finally:
-            if tmp is not None:
-                tmp.unlink(missing_ok=True)
+        atomic_write_json(path, asdict(checkpoint))
         return checkpoint
 
     def load(self, job_id: str) -> Checkpoint | None:
