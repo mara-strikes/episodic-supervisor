@@ -1,7 +1,7 @@
 import pytest
 
 from pacing.audit import AuditLog
-from pacing.quota import QuotaExceeded, QuotaLedger
+from pacing.quota import QuotaExceeded, QuotaLedger, QuotaStateError
 
 
 def test_per_provider_caps_are_separate():
@@ -58,3 +58,10 @@ def test_audit_log_appends_jsonl(tmp_path):
 
 def test_audit_log_missing_file_is_empty(tmp_path):
     assert AuditLog(tmp_path / "none.jsonl").read_events() == []
+
+
+def test_corrupt_quota_state_raises_named_error(tmp_path):
+    path = tmp_path / "quota.json"
+    path.write_text("{not json", encoding="utf-8")
+    with pytest.raises(QuotaStateError, match="quota.json"):
+        QuotaLedger({"groq": 5}, path=path)

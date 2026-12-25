@@ -16,6 +16,10 @@ class QuotaExceeded(Exception):
     pass
 
 
+class QuotaStateError(Exception):
+    pass
+
+
 class QuotaLedger:
     def __init__(self, caps: dict[str, int], per_run_cap: int | None = None, path: str | Path | None = None):
         self.caps = dict(caps)
@@ -24,7 +28,12 @@ class QuotaLedger:
         self.counts: dict[str, int] = {name: 0 for name in self.caps}
         self.run_count = 0
         if self.path and self.path.exists():
-            data = json.loads(self.path.read_text(encoding="utf-8"))
+            try:
+                data = json.loads(self.path.read_text(encoding="utf-8"))
+            except json.JSONDecodeError as exc:
+                raise QuotaStateError(
+                    f"corrupt quota state file: {self.path}"
+                ) from exc
             for name, value in data.get("counts", {}).items():
                 if name in self.counts:
                     self.counts[name] = int(value)
