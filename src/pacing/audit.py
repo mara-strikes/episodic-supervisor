@@ -12,6 +12,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 
+class AuditLogError(ValueError):
+    """A persisted audit entry could not be decoded."""
+
+
 def utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -32,8 +36,11 @@ class AuditLog:
         if not self.path.exists():
             return []
         events = []
-        for line in self.path.read_text(encoding="utf-8").splitlines():
+        for number, line in enumerate(self.path.read_text(encoding="utf-8").splitlines(), 1):
             line = line.strip()
             if line:
-                events.append(json.loads(line))
+                try:
+                    events.append(json.loads(line))
+                except json.JSONDecodeError as exc:
+                    raise AuditLogError(f"Invalid audit JSON: {self.path}, line {number}") from exc
         return events
