@@ -17,6 +17,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from pacing.audit import AuditLog
+from pacing.persistence import atomic_write_json
 from pacing.quota import QuotaLedger
 
 from .catchup import plan_catchup
@@ -43,6 +44,8 @@ def run_once(config: SupervisorConfig, queue: list[dict], state_path: str | Path
     prior = {}
     if state_path.exists():
         prior = _load_json(state_path)
+        if not isinstance(prior, dict):
+            raise RunStateError(f"Invalid supervisor state format: {state_path}")
 
     quota = QuotaLedger(config.caps, per_run_cap=config.per_run_request_cap)
     keys_path = prior.get("idempotency_path") or state_path.with_suffix(".keys.json")
@@ -119,8 +122,7 @@ def run_once(config: SupervisorConfig, queue: list[dict], state_path: str | Path
         state["last_dispatch_prepared_at"] = summary["ran_at"]
     elif last_prepared_at:
         state["last_dispatch_prepared_at"] = last_prepared_at
-    state_path.parent.mkdir(parents=True, exist_ok=True)
-    state_path.write_text(json.dumps(state, indent=2, sort_keys=True), encoding="utf-8")
+    atomic_write_json(state_path, state, indent=2)
     return summary
 
 
@@ -134,6 +136,8 @@ def main(argv: list[str] | None = None) -> int:
 
     config = SupervisorConfig.from_file(args.config)
     queue = _load_json(Path(args.queue))
+    if not isinstance(queue, list) or not all(isinstance(item, dict) for item in queue):
+        raise RunStateError(f"Invalid supervisor queue format: {args.queue}")
     audit = AuditLog(args.audit or str(Path(args.state).with_suffix(".audit.jsonl")))
     summary = run_once(config, queue, args.state, audit=audit)
     print(json.dumps(summary, indent=2, sort_keys=True))
