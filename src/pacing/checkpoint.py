@@ -14,6 +14,10 @@ from pathlib import Path
 from .audit import utc_now_iso
 
 
+class CheckpointError(ValueError):
+    """A persisted checkpoint could not be decoded."""
+
+
 @dataclass
 class Checkpoint:
     job_id: str
@@ -53,7 +57,10 @@ class CheckpointStore:
         path = self._path(job_id)
         if not path.exists():
             return None
-        data = json.loads(path.read_text(encoding="utf-8"))
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            raise CheckpointError(f"Invalid checkpoint JSON: {path}") from exc
         return Checkpoint(**data)
 
     def advance(self, job_id: str, progress: dict | None = None) -> Checkpoint:
