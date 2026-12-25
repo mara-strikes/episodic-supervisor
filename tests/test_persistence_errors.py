@@ -1,0 +1,64 @@
+import json
+
+import pytest
+
+from pacing.audit import AuditLog, AuditLogError
+from pacing.checkpoint import Checkpoint, CheckpointError, CheckpointStore
+from supervisor.idempotency import IdempotencyStore, IdempotencyStoreError
+from supervisor.run import RunStateError, _load_json
+
+
+def assert_context(error, path):
+    assert str(path) in str(error.value)
+    assert isinstance(error.value.__cause__, json.JSONDecodeError)
+
+
+def test_checkpoint_corruption(tmp_path):
+    store = CheckpointStore(tmp_path)
+    assert store.load("job") is None
+    store.save(Checkpoint(job_id="job", chunks_done=2))
+    assert store.load("job").chunks_done == 2
+    path = tmp_path / "job.json"
+    path.write_text("{", encoding="utf-8")
+    with pytest.raises(CheckpointError) as error:
+        store.load("job")
+    assert_context(error, path)
+    assert path.read_text() == "{"
+
+
+def test_audit_corruption_reports_physical_line(tmp_path):
+    path = tmp_path / "audit.jsonl"
+    log = AuditLog(path)
+    assert log.read_events() == []
+    log.log("started", "job")
+    assert len(log.read_events()) == 1
+    with path.open("a", encoding="utf-8") as stream:
+        stream.write("\n{\n")
+    with pytest.raises(AuditLogError) as error:
+        log.read_events()
+    assert_context(error, path)
+    assert "line 3" in str(error.value)
+
+
+def test_idempotency_corruption(tmp_path):
+    path = tmp_path / "keys.json"
+    store = IdempotencyStore(path)
+    assert store.claim("key")
+    assert not IdempotencyStore(path).claim("key")
+    path.write_text("{", encoding="utf-8")
+    with pytest.raises(IdempotencyStoreError) as error:
+        IdempotencyStore(path)
+    assert_context(error, path)
+    assert path.read_text() == "{"
+
+
+@pytest.mark.parametrize("filename,valid", [("state.json", {}), ("queue.json", [])])
+def test_supervisor_input_corruption(tmp_path, filename, valid):
+    path = tmp_path / filename
+    path.write_text(json.dumps(valid), encoding="utf-8")
+    assert _load_json(path) == valid
+    path.write_text("{", encoding="utf-8")
+    with pytest.raises(RunStateError) as error:
+        _load_json(path)
+    assert_context(error, path)
+    assert path.read_text() == "{"
