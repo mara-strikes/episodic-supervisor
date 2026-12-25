@@ -85,3 +85,39 @@ def test_failed_claim_preserves_disk_and_allows_retry(tmp_path, monkeypatch):
     assert list(tmp_path.iterdir()) == [path]
     assert store.claim("second")
     assert IdempotencyStore(path).seen("second")
+
+
+def test_failed_checkpoint_replace_preserves_previous_record(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    store = CheckpointStore(tmp_path)
+    store.save(Checkpoint(job_id="job", chunks_done=1))
+    path = tmp_path / "job.json"
+    original = path.read_bytes()
+
+    def fail_replace(self, target):
+        raise OSError("injected replacement failure")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "replace", fail_replace)
+        with pytest.raises(OSError, match="injected"):
+            store.save(Checkpoint(job_id="job", chunks_done=2))
+
+    assert path.read_bytes() == original
+    assert list(tmp_path.iterdir()) == [path]
+    assert store.load("job").chunks_done == 1
+
+
+def test_checkpoint_rejects_colliding_job_identity(tmp_path):
+    store = CheckpointStore(tmp_path)
+    store.save(Checkpoint(job_id="a/b"))
+    with pytest.raises(CheckpointError, match="identity mismatch"):
+        store.load("a_b")
+
+
+@pytest.mark.parametrize("value", [None, {}, "key", [1]])
+def test_idempotency_rejects_invalid_shape(tmp_path, value):
+    path = tmp_path / "keys.json"
+    path.write_text(json.dumps(value), encoding="utf-8")
+    with pytest.raises(IdempotencyStoreError):
+        IdempotencyStore(path)
