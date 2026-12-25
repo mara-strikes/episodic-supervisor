@@ -25,13 +25,27 @@ from .idempotency import IdempotencyStore, dispatch_key
 from .triage import triage_item
 
 
+class RunStateError(ValueError):
+    """A persisted supervisor input could not be decoded."""
+
+
+def _load_json(path: Path) -> object:
+    """Load and parse a JSON file, raising RunStateError with the file path if corrupt."""
+    try:
+        return json.loads(path.resolve().read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise RunStateError(f"Invalid supervisor JSON: {path}") from exc
+
+
 def run_once(config: SupervisorConfig, queue: list[dict], state_path: str | Path,
              audit: AuditLog | None = None, now: datetime | None = None) -> dict:
     now = now or datetime.now(timezone.utc)
     state_path = Path(state_path)
     prior = {}
     if state_path.exists():
-        prior = json.loads(state_path.read_text(encoding="utf-8"))
+        prior = _load_json(state_path)
+        if not isinstance(prior, dict):
+            raise RunStateError(f"Invalid supervisor state format: {state_path}")
 
     quota = QuotaLedger(config.caps, per_run_cap=config.per_run_request_cap)
     keys_path = prior.get("idempotency_path") or state_path.with_suffix(".keys.json")
@@ -122,7 +136,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     config = SupervisorConfig.from_file(args.config)
-    queue = json.loads(Path(args.queue).read_text(encoding="utf-8"))
+    queue = _load_json(Path(args.queue))
+    if not isinstance(queue, list) or not all(isinstance(item, dict) for item in queue):
+        raise RunStateError(f"Invalid supervisor queue format: {args.queue}")
     audit = AuditLog(args.audit or str(Path(args.state).with_suffix(".audit.jsonl")))
     summary = run_once(config, queue, args.state, audit=audit)
     print(json.dumps(summary, indent=2, sort_keys=True))
