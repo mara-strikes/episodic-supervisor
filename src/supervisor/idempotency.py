@@ -12,6 +12,12 @@ import hashlib
 import json
 from pathlib import Path
 
+from pacing.persistence import atomic_write_json
+
+
+class IdempotencyStoreError(ValueError):
+    """Persisted dispatch history could not be decoded."""
+
 
 def dispatch_key(job_id: str, action: str, payload: dict | None = None) -> str:
     material = json.dumps(
@@ -26,14 +32,24 @@ class IdempotencyStore:
         self.path = Path(path) if path else None
         self._seen: set[str] = set()
         if self.path and self.path.exists():
-            self._seen = set(json.loads(self.path.read_text(encoding="utf-8")))
+            try:
+                records = json.loads(self.path.read_text(encoding="utf-8"))
+            except json.JSONDecodeError as exc:
+                raise IdempotencyStoreError(f"Invalid idempotency JSON: {self.path}") from exc
+            if not isinstance(records, list) or not all(isinstance(key, str) for key in records):
+                raise IdempotencyStoreError(f"Invalid idempotency record format: {self.path}")
+            self._seen = set(records)
 
     def claim(self, key: str) -> bool:
         """True if this key is new (dispatch may proceed)."""
         if key in self._seen:
             return False
         self._seen.add(key)
-        self._persist()
+        try:
+            self._persist()
+        except BaseException:
+            self._seen.remove(key)
+            raise
         return True
 
     def seen(self, key: str) -> bool:
@@ -41,5 +57,4 @@ class IdempotencyStore:
 
     def _persist(self) -> None:
         if self.path:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            self.path.write_text(json.dumps(sorted(self._seen)), encoding="utf-8")
+            atomic_write_json(self.path, sorted(self._seen))

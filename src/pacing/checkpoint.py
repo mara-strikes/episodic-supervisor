@@ -12,6 +12,11 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from .audit import utc_now_iso
+from .persistence import atomic_write_json
+
+
+class CheckpointError(ValueError):
+    """A persisted checkpoint could not be decoded."""
 
 
 @dataclass
@@ -44,17 +49,23 @@ class CheckpointStore:
         checkpoint.updated_at = utc_now_iso()
         self.directory.mkdir(parents=True, exist_ok=True)
         path = self._path(checkpoint.job_id)
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(asdict(checkpoint), sort_keys=True), encoding="utf-8")
-        tmp.replace(path)
+        atomic_write_json(path, asdict(checkpoint))
         return checkpoint
 
     def load(self, job_id: str) -> Checkpoint | None:
         path = self._path(job_id)
         if not path.exists():
             return None
-        data = json.loads(path.read_text(encoding="utf-8"))
-        return Checkpoint(**data)
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            raise CheckpointError(f"Invalid checkpoint JSON: {path}") from exc
+        if not isinstance(data, dict) or data.get("job_id") != job_id:
+            raise CheckpointError(f"Checkpoint identity mismatch or invalid record: {path}")
+        try:
+            return Checkpoint(**data)
+        except TypeError as exc:
+            raise CheckpointError(f"Invalid checkpoint fields: {path}") from exc
 
     def advance(self, job_id: str, progress: dict | None = None) -> Checkpoint:
         """Record one more completed chunk and persist it."""
