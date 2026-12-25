@@ -62,3 +62,26 @@ def test_supervisor_input_corruption(tmp_path, filename, valid):
         _load_json(path)
     assert_context(error, path)
     assert path.read_text() == "{"
+
+
+def test_failed_claim_preserves_disk_and_allows_retry(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    path = tmp_path / "keys.json"
+    store = IdempotencyStore(path)
+    assert store.claim("first")
+    original = path.read_bytes()
+
+    def fail_replace(self, target):
+        raise OSError("injected replacement failure")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "replace", fail_replace)
+        with pytest.raises(OSError, match="injected"):
+            store.claim("second")
+
+    assert not store.seen("second")
+    assert path.read_bytes() == original
+    assert list(tmp_path.iterdir()) == [path]
+    assert store.claim("second")
+    assert IdempotencyStore(path).seen("second")
