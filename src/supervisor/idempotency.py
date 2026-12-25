@@ -10,9 +10,9 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
-import tempfile
 from pathlib import Path
+
+from pacing.persistence import atomic_write_json
 
 
 class IdempotencyStoreError(ValueError):
@@ -57,18 +57,4 @@ class IdempotencyStore:
 
     def _persist(self) -> None:
         if self.path:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            temporary = None
-            try:
-                with tempfile.NamedTemporaryFile(
-                    mode="w", encoding="utf-8", dir=self.path.parent,
-                    prefix=f".{self.path.name}.", delete=False,
-                ) as stream:
-                    temporary = Path(stream.name)
-                    json.dump(sorted(self._seen), stream)
-                    stream.flush()
-                    os.fsync(stream.fileno())
-                temporary.replace(self.path)
-            finally:
-                if temporary is not None:
-                    temporary.unlink(missing_ok=True)
+            atomic_write_json(self.path, sorted(self._seen))
