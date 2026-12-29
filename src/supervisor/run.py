@@ -22,6 +22,7 @@ from pacing.quota import QuotaLedger
 from .catchup import plan_catchup
 from .config import SupervisorConfig
 from .idempotency import IdempotencyStore, dispatch_key
+from .paths import confined_json_path, validated_json_path
 from .triage import triage_item
 
 
@@ -40,15 +41,23 @@ def _load_json(path: Path) -> object:
 def run_once(config: SupervisorConfig, queue: list[dict], state_path: str | Path,
              audit: AuditLog | None = None, now: datetime | None = None) -> dict:
     now = now or datetime.now(timezone.utc)
-    state_path = Path(state_path)
+    state_path = validated_json_path(state_path)
     prior = {}
-    if state_path.exists():
+    try:
         prior = _load_json(state_path)
-        if not isinstance(prior, dict):
-            raise RunStateError(f"Invalid supervisor state format: {state_path}")
+    except FileNotFoundError:
+        prior = {}
+    if not isinstance(prior, dict):
+        raise RunStateError(f"Invalid supervisor state format: {state_path}")
 
     quota = QuotaLedger(config.caps, per_run_cap=config.per_run_request_cap)
-    keys_path = prior.get("idempotency_path") or state_path.with_suffix(".keys.json")
+    # idempotency_path comes from prior state file contents, not the
+    # operator, so only honor it inside the state file directory;
+    # anything else falls back to the derived sibling path.
+    recorded = prior.get("idempotency_path")
+    keys_path = (
+        confined_json_path(recorded, state_path.parent) if recorded else None
+    ) or state_path.with_suffix(".keys.json")
     store = IdempotencyStore(keys_path)
     limits = config.dispatch_limits
     last_prepared_at = prior.get("last_dispatch_prepared_at")
@@ -136,10 +145,13 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     config = SupervisorConfig.from_file(args.config)
-    queue = _load_json(Path(args.queue))
+    queue = _load_json(validated_json_path(args.queue))
     if not isinstance(queue, list) or not all(isinstance(item, dict) for item in queue):
         raise RunStateError(f"Invalid supervisor queue format: {args.queue}")
-    audit = AuditLog(args.audit or str(Path(args.state).with_suffix(".audit.jsonl")))
+    audit_path = Path(args.audit) if args.audit else validated_json_path(args.state).with_suffix(".audit.jsonl")
+    if "\x00" in str(audit_path) or audit_path.suffix.lower() != ".jsonl":
+        raise ValueError("audit path must name a .jsonl file")
+    audit = AuditLog(audit_path.resolve())
     summary = run_once(config, queue, args.state, audit=audit)
     print(json.dumps(summary, indent=2, sort_keys=True))
     return 0
