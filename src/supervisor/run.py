@@ -41,7 +41,10 @@ def _load_json(path: Path) -> object:
 def run_once(config: SupervisorConfig, queue: list[dict], state_path: str | Path,
              audit: AuditLog | None = None, now: datetime | None = None) -> dict:
     now = now or datetime.now(timezone.utc)
-    state_path = validated_json_path(state_path)
+    try:
+        state_path = validated_json_path(state_path)
+    except ValueError as exc:
+        raise RunStateError(str(exc)) from exc
     prior = {}
     try:
         prior = _load_json(state_path)
@@ -55,9 +58,10 @@ def run_once(config: SupervisorConfig, queue: list[dict], state_path: str | Path
     # operator, so only honor it inside the state file directory;
     # anything else falls back to the derived sibling path.
     recorded = prior.get("idempotency_path")
-    keys_path = (
-        confined_json_path(recorded, state_path.parent) if recorded else None
-    ) or state_path.with_suffix(".keys.json")
+    confined = confined_json_path(recorded, state_path.parent) if recorded else None
+    if confined == state_path:
+        confined = None
+    keys_path = confined or state_path.with_suffix(".keys.json")
     store = IdempotencyStore(keys_path)
     limits = config.dispatch_limits
     last_prepared_at = prior.get("last_dispatch_prepared_at")
