@@ -12,6 +12,8 @@ import hashlib
 import json
 from pathlib import Path
 
+from .paths import validated_json_path
+
 
 def dispatch_key(job_id: str, action: str, payload: dict | None = None) -> str:
     material = json.dumps(
@@ -23,10 +25,13 @@ def dispatch_key(job_id: str, action: str, payload: dict | None = None) -> str:
 
 class IdempotencyStore:
     def __init__(self, path: str | Path | None = None):
-        self.path = Path(path) if path else None
+        self.path = validated_json_path(path) if path else None
         self._seen: set[str] = set()
-        if self.path and self.path.exists():
-            self._seen = set(json.loads(self.path.read_text(encoding="utf-8")))
+        if self.path:
+            try:
+                self._seen = set(json.loads(self.path.read_text(encoding="utf-8")))
+            except FileNotFoundError:
+                self._seen = set()
 
     def claim(self, key: str) -> bool:
         """True if this key is new (dispatch may proceed)."""
