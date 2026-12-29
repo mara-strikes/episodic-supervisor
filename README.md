@@ -54,4 +54,13 @@ integration is installed. Subscription providers in the sample are disabled.
 they do not run a worker or change the timer cadence. A deferred item can be
 considered again. See [tests](tests/) for the behavior this repo exercises.
 
+## Dependencies
+
+Runtime dependencies: none (`dependencies = []` in `pyproject.toml`),
+so there is no runtime dependency set to lock. The build backend is
+setuptools (`setuptools>=68`) and the only optional dependency is the
+test extra (`pytest>=8`). No uv, Poetry, or PDM configuration is used
+in this repo, so no generated lock file exists to commit; if a locking
+toolchain is adopted later, commit its generated lock file then.
+
 [Version](VERSION.txt) · [MIT license](LICENSE)
