@@ -60,3 +60,19 @@ def test_run_once_honors_sibling_recorded_idempotency_path(tmp_path):
     state.write_text(json.dumps({"idempotency_path": str(custom)}), encoding="utf-8")
     run_once(make_config(), [{"job_id": "j1"}], state, now=NOW)
     assert custom.exists()
+
+
+def test_run_once_ignores_recorded_path_pointing_at_state_file(tmp_path):
+    state = tmp_path / "state.json"
+    state.write_text(json.dumps({"idempotency_path": str(state)}), encoding="utf-8")
+    summary = run_once(make_config(), [{"job_id": "j1"}], state, now=NOW)
+    assert [d["job_id"] for d in summary["dispatched"]] == ["j1"]
+    assert (tmp_path / "state.keys.json").exists()
+    assert json.loads(state.read_text(encoding="utf-8"))["summary"]["dispatched"]
+
+
+def test_run_once_ignores_non_string_recorded_idempotency_path(tmp_path):
+    state = tmp_path / "state.json"
+    state.write_text(json.dumps({"idempotency_path": 123}), encoding="utf-8")
+    run_once(make_config(), [{"job_id": "j1"}], state, now=NOW)
+    assert (tmp_path / "state.keys.json").exists()
