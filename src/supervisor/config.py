@@ -115,7 +115,10 @@ class SupervisorConfig:
 
     @classmethod
     def from_file(cls, path: str | Path) -> "SupervisorConfig":
-        config_path = validated_json_path(path)
+        try:
+            config_path = validated_json_path(path)
+        except ValueError as exc:
+            raise ConfigError(str(exc)) from exc
         try:
             data = json.loads(config_path.read_text(encoding="utf-8"))
         except json.JSONDecodeError as exc:
