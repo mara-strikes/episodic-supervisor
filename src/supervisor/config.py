@@ -12,6 +12,8 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .paths import validated_json_path
+
 ESCALATION_REASONS = ("exception", "verdict", "hard_blocker")
 
 
@@ -113,9 +115,9 @@ class SupervisorConfig:
 
     @classmethod
     def from_file(cls, path: str | Path) -> "SupervisorConfig":
-        config_path = Path(path)
+        config_path = validated_json_path(path)
         try:
-            data = json.loads(config_path.resolve().read_text(encoding="utf-8"))
+            data = json.loads(config_path.read_text(encoding="utf-8"))
         except json.JSONDecodeError as exc:
             raise ConfigError(f"invalid JSON in config file {config_path}: {exc}") from exc
         return cls.from_dict(data)
