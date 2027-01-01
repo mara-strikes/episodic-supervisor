@@ -47,7 +47,20 @@ def run_once(config: SupervisorConfig, queue: list[dict], state_path: str | Path
         if not isinstance(prior, dict):
             raise RunStateError(f"Invalid supervisor state format: {state_path}")
 
-    quota = QuotaLedger(config.caps, per_run_cap=config.per_run_request_cap)
+    quota_path = prior.get("quota_path") or state_path.with_suffix(".quota.json")
+    quota = QuotaLedger(config.caps, per_run_cap=config.per_run_request_cap,
+                        path=quota_path)
+    if not Path(quota_path).exists():
+        # Upgrade path: seed from the counts snapshot older runs wrote
+        # into the state file, so caps do not reset once on upgrade.
+        prior_counts = prior.get("quota", {})
+        if isinstance(prior_counts, dict):
+            for name, value in prior_counts.get("counts", {}).items():
+                if name in quota.counts:
+                    try:
+                        quota.counts[name] = int(value)
+                    except (TypeError, ValueError):
+                        pass
     keys_path = prior.get("idempotency_path") or state_path.with_suffix(".keys.json")
     store = IdempotencyStore(keys_path)
     limits = config.dispatch_limits
@@ -115,6 +128,7 @@ def run_once(config: SupervisorConfig, queue: list[dict], state_path: str | Path
     state = {
         "last_run_at": summary["ran_at"],
         "idempotency_path": str(keys_path),
+        "quota_path": str(quota_path),
         "quota": quota.snapshot(),
         "summary": summary,
     }
