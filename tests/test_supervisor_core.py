@@ -182,3 +182,50 @@ def test_wrong_shape_queue_file_raises_run_state_error(tmp_path):
 
     assert str(queue_path) in str(excinfo.value)
     assert excinfo.value.__cause__ is None
+
+
+def test_catchup_offset_less_expires_at_treated_as_utc():
+    items = [
+        {"job_id": "stale-naive", "expires_at": "2026-11-30T00:00:00"},
+        {"job_id": "fresh-naive", "expires_at": "2026-12-02T00:00:00"},
+    ]
+    plan = plan_catchup(items, now=NOW)
+    assert [i["job_id"] for i in plan.run_items] == ["fresh-naive"]
+    assert [i["job_id"] for i in plan.skipped_expired] == ["stale-naive"]
+
+
+def test_run_once_quota_counts_survive_restart(tmp_path):
+    # Provider cap of 1: the first run spends it, a fresh run_once
+    # (simulated restart) must see the count and skip on quota.
+    cfg = SupervisorConfig.from_dict(
+        {
+            "providers": [{"name": "groq", "model": "g", "request_cap": 1}],
+            "per_run_request_cap": 10,
+        }
+    )
+    state_path = tmp_path / "state.json"
+    first = run_once(cfg, [{"job_id": "a", "kind": "routine"}], state_path, now=NOW)
+    assert [d["job_id"] for d in first["dispatched"]] == ["a"]
+
+    second = run_once(cfg, [{"job_id": "b", "kind": "routine"}], state_path, now=NOW)
+    assert second["dispatched"] == []
+    assert second["skipped_quota"] == ["b"]
+
+
+def test_run_once_seeds_quota_from_legacy_state_snapshot(tmp_path):
+    import json
+
+    cfg = SupervisorConfig.from_dict(
+        {
+            "providers": [{"name": "groq", "model": "g", "request_cap": 1}],
+            "per_run_request_cap": 10,
+        }
+    )
+    state_path = tmp_path / "state.json"
+    # State written by a pre-quota-path run: counts only in the snapshot.
+    state_path.write_text(
+        json.dumps({"quota": {"counts": {"groq": 1}}}), encoding="utf-8"
+    )
+    summary = run_once(cfg, [{"job_id": "a", "kind": "routine"}], state_path, now=NOW)
+    assert summary["dispatched"] == []
+    assert summary["skipped_quota"] == ["a"]
