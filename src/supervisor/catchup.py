@@ -16,7 +16,12 @@ from datetime import datetime, timezone
 def _parse(ts: str | None) -> datetime | None:
     if not ts:
         return None
-    return datetime.fromisoformat(ts.replace("Z", "+00:00"))
+    parsed = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+    # Offset-less timestamps are UTC, consistent with the rest of the
+    # system; normalize instead of crashing on the aware comparison.
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed
 
 
 @dataclass
